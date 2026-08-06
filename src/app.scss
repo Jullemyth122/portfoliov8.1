@@ -1,0 +1,23 @@
+html,
+body {
+  cursor: none;
+}
+
+.cursor {
+  position: fixed;
+  /* fixed to viewport */
+  top: 0;
+  left: 0;
+  width: 35px;
+  height: 35px;
+  background: #ffe066;
+  border-radius: 50%;
+  pointer-events: none;
+  /* always let mouse events through */
+  z-index: 9999;
+  mix-blend-mode: difference;
+  /* optional funky effect */
+  transform: translate3d(0, 0, 0);
+  /* transition: background 0.2s, transform 0.15s; */
+  will-change: transform;
+}
