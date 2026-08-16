@@ -1,4 +1,4 @@
-﻿```
+```
 PORTFOLIO V8  --  portfoliov8_2
 A WebGPU-Powered Interactive 3D Portfolio Showcase
 ```
@@ -758,6 +758,85 @@ A WebGPU-Powered Interactive 3D Portfolio Showcase
 
 ---
 
-    â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+## 18. CHANGELOG
+
+### [2026-08-16] Cinematic Intro Camera Transition
+
+    FILES CHANGED
+    -------------
+    src/App.tsx
+    src/components/GlobalSlider/ShowcaseGrid.tsx
+
+    WHAT CHANGED
+    ------------
+
+    Previously the camera started at position (0, 0, 8) already inside the sphere
+    with no intro animation. The scene simply appeared in-place after the loading
+    swirl dissolved.
+
+    A cinematic intro transition was added so the experience now opens with the
+    camera positioned OUTSIDE and ABOVE the sphere, then slides inward to the
+    normal resting position at the origin while the globe simultaneously spins
+    and decelerates to a natural stop.
+
+    IMPLEMENTATION DETAILS
+    ----------------------
+
+    App.tsx
+      - Canvas initial camera position updated to (0, 90, 50) with fov: 80
+        to match the starting state set by the ShowcaseGrid intro effect.
+        Without this the first rendered frame would briefly flash the old position.
+
+    ShowcaseGrid.tsx
+      - Added introSpinRef (useRef) -- a floating extra Y-axis rotation offset
+        that is added to the scroll-driven rotation inside useFrame each tick.
+        Decays from Math.PI * 3 (~9.42 rad, 1.5 full rotations) to 0 during
+        the intro. After intro ends it contributes zero and the scroll system
+        takes over seamlessly.
+
+      - Added a mount-time useEffect that runs one GSAP tween using a single
+        shared proxy object.  ALL animated values share the exact same ease
+        (power3.inOut) so they are frame-perfectly synchronized and cannot drift:
+
+          proxy.x, y, z  (0, 90, 50) -> (0, 0, 0)    camera position slide-in
+          proxy.t         0 -> 1                        quaternion slerpQuaternions
+                                                        from lookAt(origin) -> identity
+          proxy.fov       125 -> 100                   wide fisheye outside -> normal
+          proxy.spin      Math.PI*3 -> 0               decaying globe spin offset
+
+        Duration: 2.8s, delay: 0.15s, ease: power3.inOut.
+
+      - groupRef.rotation.y in useFrame updated to:
+          currentProgress.current * PI * 4 + introSpinRef.current
+        The introSpinRef term decays to 0 within the intro window and has no
+        effect on normal scroll-driven rotation afterward.
+
+    ENGINEERING NOTES
+    -----------------
+
+    [A] WHY ONE TWEEN PROXY INSTEAD OF SEPARATE TWEENS
+        The first iteration used two separate GSAP tweens (one for position/FOV
+        with power3.inOut, one for globe spin with power3.out). Different eases
+        on different timelines caused timing drift -- the spin stopped before the
+        camera reached rest, making them feel disconnected.
+        Solution: collapse all properties into one gsap.to() call on one proxy
+        object with one ease. GSAP evaluates the ease once per tick and applies
+        the same normalized progress to every property simultaneously.
+
+    [B] QUATERNION COUPLING
+        The slerp factor proxy.t is animated by the same tween as proxy.x/y/z.
+        This means the camera rotation always matches the camera position progress
+        exactly -- they cannot desync even if frame timing is irregular.
+
+    [C] FOV MOTION
+        FOV transitions from 125deg (wide angle, "outside" perspective) to 100deg
+        (standard inside-sphere viewing angle). The 25-degree change is perceptible
+        as a lens-breathing effect that reinforces the sense of moving through space.
+        updateProjectionMatrix() is called inside onUpdate every frame during the
+        intro to apply the FOV change immediately.
+
+---
+
+    ─────────────────────────────────────────────────────────────────────
     Portfolio V8.2  |  SPYDEV  |  WebGPU + React 19 + Three.js TSL
-    â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    ─────────────────────────────────────────────────────────────────────

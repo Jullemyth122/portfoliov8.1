@@ -121,7 +121,7 @@ function App() {
 
             return renderer;
           }}
-          camera={{ position: [0, 0, 8], fov: 45 }}
+          camera={{ position: [0, 90, 50], fov: 80 }}
         >
           <color attach="background" args={['#05080a']} />
           {!isLoading && (

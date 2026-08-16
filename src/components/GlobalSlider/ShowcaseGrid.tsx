@@ -5,6 +5,7 @@ import {
 import { useFrame, useThree } from '@react-three/fiber';
 // import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three/webgpu';
+import gsap from 'gsap';
 import type { ShowcaseGridProps } from './types';
 import { useSphereSlices } from './hooks/useSphereSlices';
 import { useVirtualScroll } from './hooks/useVirtualScroll';
@@ -31,11 +32,75 @@ const ShowcaseGrid = ({
 
     const cameraDirRef = useRef(new THREE.Vector3());
 
+    // Intro spin offset — decays from ~9.4 rad → 0 during the intro animation.
+    // Lives as a ref so useFrame can read it every tick with zero overhead.
+    const introSpinRef = useRef(Math.PI * 3);
+
+    // ── Intro: ONE tween proxy drives ALL values simultaneously so
+    //    position, quaternion, FOV, and globe spin share the exact same
+    //    ease curve and can never drift apart.
+    //
+    //    Camera path : (0, 90, 50) → (0, 0, 0)  [top-outside → center]
+    //    Camera quat : lookAt(origin)            → identity
+    //    Camera FOV  : 125°                      → 100°  (wide fisheye → normal)
+    //    Globe spin  : Math.PI * 3 extra rad     → 0     (fast spin → stop)
+    //
+    //    Single ease  'power3.inOut'  ensures every value accelerates
+    //    and decelerates in lock-step — perfect timing match guaranteed.
     useEffect(() => {
-        if (camera instanceof THREE.PerspectiveCamera) {
-            camera.fov = 100;
-            camera.updateProjectionMatrix();
-        }
+        if (!(camera instanceof THREE.PerspectiveCamera)) return;
+
+        // ── Set starting state ──────────────────────────────────────────
+        const START_POS = new THREE.Vector3(0, 90, 50);
+        const START_FOV = 125;
+        const START_SPIN = Math.PI * 3;
+
+        camera.position.copy(START_POS);
+        camera.fov = START_FOV;
+        camera.updateProjectionMatrix();
+        camera.lookAt(0, 0, 0);
+
+        const startQuat = camera.quaternion.clone();
+        const endQuat = new THREE.Quaternion(); // identity (camera at origin, faces -Z)
+
+        introSpinRef.current = START_SPIN;
+
+        // ── Single unified proxy — all values on one ease ───────────────
+        const proxy = {
+            x: START_POS.x,
+            y: START_POS.y,
+            z: START_POS.z,
+            t: 0,            // slerp factor 0 → 1
+            fov: START_FOV,    // 125 → 100
+            spin: START_SPIN,   // Math.PI*3 → 0
+        };
+
+        const tween = gsap.to(proxy, {
+            x: 0, y: 0, z: 0,
+            t: 1,
+            fov: 100,
+            spin: 0,
+            duration: 2.8,
+            delay: 0.15,
+            ease: 'power3.inOut', // ← ONE ease drives every property
+            onUpdate: () => {
+                // Camera position
+                camera.position.set(proxy.x, proxy.y, proxy.z);
+
+                // Camera orientation (slerp is driven by the same 't' that
+                // moves position, so they are frame-perfectly coupled)
+                camera.quaternion.slerpQuaternions(startQuat, endQuat, proxy.t);
+
+                // FOV — wide fisheye outside → normal inside
+                (camera as THREE.PerspectiveCamera).fov = proxy.fov;
+                (camera as THREE.PerspectiveCamera).updateProjectionMatrix();
+
+                // Globe spin — written back to ref, read in useFrame
+                introSpinRef.current = proxy.spin;
+            },
+        });
+
+        return () => { tween.kill(); };
     }, [camera]);
 
     useEffect(() => {
@@ -112,7 +177,10 @@ const ShowcaseGrid = ({
         onProgressChange?.(currentProgress.current);
 
         if (groupRef.current) {
-            groupRef.current.rotation.y = currentProgress.current * Math.PI * 4;
+            // introSpinRef decays from ~9.4 → 0 over the intro, adding a
+            // fast-then-decelerating spin that naturally merges into the
+            // scroll-driven rotation once the intro completes.
+            groupRef.current.rotation.y = currentProgress.current * Math.PI * 4 + introSpinRef.current;
         }
 
         slices.forEach((slice) => {
