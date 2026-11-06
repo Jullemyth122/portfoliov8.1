@@ -21,3 +21,16 @@ body {
   /* transition: background 0.2s, transform 0.15s; */
   will-change: transform;
 }
+
+// Matches the loader's outer colour so there is no white flash before
+// WebGPU has initialised and drawn its first frame.
+html,
+body {
+  background: #010307;
+}
+
+.canvas-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}

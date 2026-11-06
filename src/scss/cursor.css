@@ -1,0 +1,57 @@
+.cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  /* Outline Ring */
+  border: 2px solid #d5b741;
+  background-color: transparent;
+  transition: border-color 0.3s ease;
+  /* Inner Crosshair Container */
+}
+.cursor .crosshair {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cursor .crosshair::before, .cursor .crosshair::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background-color: #d5b741;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: background-color 0.3s ease;
+}
+.cursor .crosshair {
+  /* Horizontal line */
+}
+.cursor .crosshair::before {
+  width: 10px;
+  height: 2px;
+}
+.cursor .crosshair {
+  /* Vertical line */
+}
+.cursor .crosshair::after {
+  width: 2px;
+  height: 10px;
+}
+.cursor {
+  /* Hover state */
+}
+.cursor.hovered {
+  border-color: #ffffff;
+}
+.cursor.hovered .crosshair::before,
+.cursor.hovered .crosshair::after {
+  background-color: #ffffff;
+}/*# sourceMappingURL=cursor.css.map */

@@ -1,17 +1,28 @@
+// .cursor is a zero-size anchor moved to the pointer position; the ring and
+// label are positioned around it.
 .cursor {
   position: fixed;
   top: 0;
   left: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 0;
+  height: 0;
   pointer-events: none;
   z-index: 9999;
+  will-change: transform;
 
-  /* Outline Ring */
-  border: 2px solid #d5b741;
-  background-color: transparent;
-  transition: border-color 0.3s ease;
+  &__ring {
+    position: absolute;
+    top: -16px;
+    left: -16px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid #d5b741;
+    background-color: transparent;
+    transition:
+      border-color 0.3s ease,
+      background-color 0.3s ease;
+  }
 
   /* Inner Crosshair Container */
   .crosshair {
@@ -20,6 +31,7 @@
     left: 0;
     width: 100%;
     height: 100%;
+    pointer-events: none;
 
     &::before,
     &::after {
@@ -36,23 +48,64 @@
     /* Horizontal line */
     &::before {
       width: 10px;
-      height: 2px;
+      height: 1.5px;
     }
 
     /* Vertical line */
     &::after {
-      width: 2px;
+      width: 1.5px;
       height: 10px;
     }
   }
 
-  /* Hover state */
-  &.hovered {
-    border-color: #ffffff;
+  // Project label that slides out to the right of the ring
+  &__label {
+    position: absolute;
+    top: 0;
+    left: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    white-space: nowrap;
+    transform: translate(-6px, -50%);
+    opacity: 0;
+    transition:
+      opacity 0.25s ease,
+      transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+
+    &-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+    }
+
+    &-sub {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.55rem;
+      font-weight: 600;
+      letter-spacing: 0.25em;
+      color: #38bdf8;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+  }
+
+  &.has-label {
+    .cursor__ring {
+      border-color: #38bdf8;
+      background-color: rgba(56, 189, 248, 0.08);
+    }
 
     .crosshair::before,
     .crosshair::after {
-      background-color: #ffffff;
+      background-color: #38bdf8;
+    }
+
+    .cursor__label {
+      opacity: 1;
+      transform: translate(14px, -50%);
     }
   }
 }

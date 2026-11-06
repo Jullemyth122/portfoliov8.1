@@ -1,10 +1,9 @@
 import './app.scss';
 import './scss/showgrid.scss';
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import Cursor from './components/Cursor';
 import * as THREE from 'three/webgpu';
-import Loaders from './components/Loader/Loaders';
 import ShowcaseGrid from './components/GlobalSlider/ShowcaseGrid';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
@@ -14,16 +13,25 @@ import { getPanelData } from './utils/panelData';
 
 const TOTAL_PANELS = 46;
 
+// loading   → 2D loader composited over the (already rendering) sphere scene
+// revealing → loader dissolves while the camera dives into the sphere
+// ready     → intro finished, HUD + input live
+type Phase = 'loading' | 'revealing' | 'ready';
+
 function App() {
-  const [isLoading, setIsLoading] = useState(true);
+  const [phase, setPhase] = useState<Phase>('loading');
   const [scrollProgress, setScrollProgress] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
-  const [activePlane, setActivePlane] = useState<number | null>(null); // Add state here
+  const [activePlane, setActivePlane] = useState<number | null>(null); // Opened card
+  const [focusedPlane, setFocusedPlane] = useState<number | null>(null); // First-click card
   const [navAction, setNavAction] = useState<'prev' | 'next' | 'reset' | null>(null);
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
 
-  // If a plane is clicked, use its ID; otherwise calculate panel based on scroll progress
-  const currentPanel = activePlane !== null
-    ? activePlane + 1  // +1 offset since slice IDs are 0-indexed (0 to 45)
+  // Opened card, else focused card, else derive from scroll progress
+  // (+1 offset since slice IDs are 0-indexed)
+  const selectedId = activePlane ?? focusedPlane;
+  const currentPanel = selectedId !== null
+    ? selectedId + 1
     : Math.round(scrollProgress * (TOTAL_PANELS - 1)) + 1;
 
   const progressPct = `${(scrollProgress * 100).toFixed(0)}%`;
@@ -32,77 +40,93 @@ function App() {
   // Retrieves data for the clicked panel when active, or front panel when scrolling
   const activePanelInfo = getPanelData(currentPanel);
 
-  const canvasContainerRef = useRef<HTMLDivElement>(null);
   const uiOverlayRef = useRef<HTMLDivElement>(null);
 
+  // Stable callbacks: ShowcaseGrid is memoised, so the 46 slices no longer
+  // re-render every time the HUD's scroll readout changes.
+  const handleRevealStart = useCallback(() => setPhase('revealing'), []);
+  const handleIntroComplete = useCallback(() => setPhase('ready'), []);
+  const clearNavAction = useCallback(() => setNavAction(null), []);
+
+  const handleClosePanel = useCallback(() => {
+    // Clearing activePlane flies the camera back out (handled in ShowcaseGrid),
+    // the same transition as clicking the zoomed panel again.
+    // Focus is kept: closing steps back one stage, so the card peels and
+    // sticks back into a lit, focused slot. Esc / empty click unfocuses.
+    setIsZoomed(false);
+    setActivePlane(null);
+  }, []);
+
+  // Browse panels without leaving the zoomed view — the camera flies
+  // directly from card to card, and the neighbours re-arrange around it.
+  const stepPanel = useCallback((step: number) => {
+    if (activePlane === null) return;
+    const next = (activePlane + step + TOTAL_PANELS) % TOTAL_PANELS;
+    setActivePlane(next);
+    setFocusedPlane(next);
+  }, [activePlane]);
+
+  // Clicking empty space steps back out of focus (never closes an open card)
+  const handlePointerMissed = useCallback(() => {
+    if (activePlane === null) setFocusedPlane(null);
+  }, [activePlane]);
+
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (activePlane !== null) {
+        if (e.key === 'Escape') handleClosePanel();
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') stepPanel(1);
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') stepPanel(-1);
+      } else if (focusedPlane !== null) {
+        if (e.key === 'Escape') setFocusedPlane(null);
+        else if (e.key === 'Enter') {
+          setActivePlane(focusedPlane);
+          setIsZoomed(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase, activePlane, focusedPlane, handleClosePanel, stepPanel]);
+
+  const hoveredInfo = hoveredId !== null && activePlane === null ? getPanelData(hoveredId + 1) : null;
+  // Tell the user what the next click will do
+  const cursorSublabel = hoveredInfo
+    ? (hoveredId === focusedPlane ? 'CLICK TO OPEN' : hoveredInfo.category)
+    : undefined;
+
+  // HUD arrives as the camera settles inside the sphere
   useGSAP(() => {
-    if (isLoading) return;
+    if (phase !== 'revealing') return;
 
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
-
-    tl.to(canvasContainerRef.current, {
-      opacity: 1,
-      scale: 1,
-      duration: 1.4,
-      ease: 'power2.out',
-    })
-      .to(
-        uiOverlayRef.current,
-        {
-          opacity: 1,
-          duration: 0.8,
-        },
-        '-=0.8'
+    gsap.timeline({ delay: 1.7, defaults: { ease: 'power3.out' } })
+      .fromTo(
+        '.ui-frame',
+        { opacity: 0, scale: 1.035 },
+        { opacity: 1, scale: 1, duration: 1.3, clearProps: 'opacity,transform' }
       )
       .fromTo(
-        ['.ui-header', '.ui-index', '.ui-scroll-hint', '.ui-meta', '.ui-frame'],
-        { opacity: 0 },
-        { opacity: 1, duration: 1.0, stagger: 0.1 },
-        '-=0.6'
+        ['.ui-header', '.ui-index', '.ui-scroll-hint', '.ui-meta'],
+        { opacity: 0, y: 14 },
+        // clearProps hands opacity back to the stylesheet so the
+        // .is-zoomed rules can hide the hint/meta again
+        { opacity: 1, y: 0, duration: 0.9, stagger: 0.08, clearProps: 'opacity,transform' },
+        '-=1.0'
       );
-  }, [isLoading]);
+  }, { dependencies: [phase], scope: uiOverlayRef });
 
   return (
     <div className='main-elem'>
-      <Cursor />
+      <Cursor label={hoveredInfo?.title ?? null} sublabel={cursorSublabel} />
 
-      {/*  Loader  */}
-      {isLoading && (
-        <Canvas
-          style={{ position: 'fixed', inset: 0, zIndex: 200 }}
-          gl={async (props) => {
-            const { canvas, ...rest } = props;
-            const htmlCanvas = canvas as HTMLCanvasElement;
-            const renderer = new THREE.WebGPURenderer({
-              ...rest,
-              powerPreference: 'high-performance',
-              canvas: htmlCanvas,
-            });
-            await renderer.init();
-            return renderer;
-          }}
-        >
-          <Loaders onComplete={() => setIsLoading(false)} />
-        </Canvas>
-      )}
-
-      {/*  Main 3D Canvas Container  */}
-      <div
-        ref={canvasContainerRef}
-        style={{
-          width: '100vw',
-          height: '100vh',
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          zIndex: 1,
-          opacity: 0,
-          willChange: 'opacity, transform',
-        }}
-      >
+      {/*  Single WebGPU canvas: loader, reveal and sphere share one renderer  */}
+      <div className="canvas-root">
         <Canvas
           flat
-          dpr={2}
+          dpr={typeof window !== 'undefined'
+            ? Math.min(window.devicePixelRatio, 1.5)
+            : 1}
           gl={async (props) => {
             const { canvas, ...rest } = props;
             const htmlCanvas = canvas as HTMLCanvasElement;
@@ -112,34 +136,32 @@ function App() {
               canvas: htmlCanvas,
               antialias: true,
             });
-
-            const width = htmlCanvas.clientWidth || window.innerWidth;
-            const height = htmlCanvas.clientHeight || window.innerHeight;
-
-            renderer.setSize(width, height, false);
             await renderer.init();
-
             return renderer;
           }}
-          camera={{ position: [0, 90, 50], fov: 80 }}
+          camera={{ position: [0, 90, 50], fov: 125 }}
+          onPointerMissed={handlePointerMissed}
         >
           <color attach="background" args={['#05080a']} />
-          {!isLoading && (
-            <ShowcaseGrid
-              isZoomed={isZoomed}
-              onZoomChange={setIsZoomed}
-              onProgressChange={setScrollProgress}
-              navAction={navAction}
-              activePlane={activePlane}
-              setActivePlane={setActivePlane}
-              clearNavAction={() => setNavAction(null)}
-            />
-          )}
+          <ShowcaseGrid
+            isZoomed={isZoomed}
+            onZoomChange={setIsZoomed}
+            onProgressChange={setScrollProgress}
+            navAction={navAction}
+            activePlane={activePlane}
+            setActivePlane={setActivePlane}
+            focusedPlane={focusedPlane}
+            setFocusedPlane={setFocusedPlane}
+            clearNavAction={clearNavAction}
+            onRevealStart={handleRevealStart}
+            onIntroComplete={handleIntroComplete}
+            onHoverChange={setHoveredId}
+          />
         </Canvas>
       </div>
 
       {/*  Dynamic Architectural UI Overlay  */}
-      {!isLoading && (
+      {phase !== 'loading' && (
         <div
           ref={uiOverlayRef}
           className={`showcase-ui${isZoomed ? ' is-zoomed' : ''}`}
@@ -180,8 +202,18 @@ function App() {
           <div className="ui-scroll-hint">
             <div className="ui-scroll-hint__line" />
             <div className="ui-scroll-hint__text">
-              <span>SCROLL TO NAVIGATE</span>
-              <small>CLICK PANEL TO EXPAND</small>
+              {focusedPlane === null ? (
+                <>
+                  <span>SCROLL TO NAVIGATE</span>
+                  <small>CLICK TO FOCUS · AGAIN TO OPEN</small>
+                </>
+              ) : (
+                // Scrolling is locked while a card is focused
+                <>
+                  <span>CLICK AGAIN TO OPEN</span>
+                  <small>ESC OR CLICK EMPTY SPACE TO RELEASE</small>
+                </>
+              )}
             </div>
           </div>
 
@@ -196,43 +228,57 @@ function App() {
             </div>
           </div>
 
-          {/*  Dynamic Zoomed Panel Info View  */}
-          <aside className="ui-panel-info">
-            <div className="ui-panel-info__header">
-              <span className="ui-panel-info__tag">
-                {activePanelInfo.tag || `PANEL ${String(currentPanel).padStart(2, '0')}`}
-              </span>
-              <button
-                className="ui-panel-info__close"
-                onClick={() => {
-                  setIsZoomed(false);
-                  // Do NOT reset activePlane here — the slice's isZoomedUniform
-                  // and camera restore are handled inside SphereSlice handlePointerDown.
-                  // Closing the side panel should just hide the UI overlay.
-                }}
-              >
-                <span>CLOSE</span>
-                <span className="ui-panel-info__close-icon">✕</span>
-              </button>
-            </div>
-
-            {/* Dynamic Title */}
-            <h2 className="ui-panel-info__title">{activePanelInfo.title}</h2>
-
-            {/* Dynamic Body */}
-            <p className="ui-panel-info__body">{activePanelInfo.body}</p>
-
-            <div className="ui-panel-info__grid">
-              <div className="ui-panel-info__stat">
-                <span className="ui-panel-info__stat-label">INDEX</span>
-                <span className="ui-panel-info__stat-value">
-                  {String(currentPanel).padStart(2, '0')} / {TOTAL_PANELS}
+          {/*  Zoomed panel drawer. Its frosted glass is rendered in WebGPU
+              (see usePostProcessing) instead of a CSS backdrop-filter.  */}
+          <aside className="ui-panel-info" aria-hidden={!isZoomed}>
+            {/* Keyed by panel so the content re-animates on prev/next */}
+            <div className="ui-panel-info__inner" key={currentPanel}>
+              <div className="ui-panel-info__header">
+                <span className="ui-panel-info__tag">
+                  {activePanelInfo.tag}
+                  <span className="ui-panel-info__category">{activePanelInfo.category}</span>
                 </span>
+                <button className="ui-panel-info__close" onClick={handleClosePanel}>
+                  <span>CLOSE</span>
+                  <span className="ui-panel-info__close-icon">✕</span>
+                </button>
               </div>
-              <div className="ui-panel-info__stat">
-                <span className="ui-panel-info__stat-label">ROTATION</span>
-                <span className="ui-panel-info__stat-value">{rotationRad} RAD</span>
+
+              <h2 className="ui-panel-info__title">{activePanelInfo.title}</h2>
+
+              <p className="ui-panel-info__body">{activePanelInfo.body}</p>
+
+              <div className="ui-panel-info__grid">
+                <div className="ui-panel-info__stat">
+                  <span className="ui-panel-info__stat-label">CATEGORY</span>
+                  <span className="ui-panel-info__stat-value">{activePanelInfo.category}</span>
+                </div>
+                <div className="ui-panel-info__stat">
+                  <span className="ui-panel-info__stat-label">INDEX</span>
+                  <span className="ui-panel-info__stat-value">
+                    {String(currentPanel).padStart(2, '0')} / {TOTAL_PANELS}
+                  </span>
+                </div>
               </div>
+
+              <nav className="ui-panel-info__nav">
+                <button className="ui-panel-info__nav-btn" onClick={() => stepPanel(-1)}>
+                  <span aria-hidden>←</span> PREV
+                </button>
+                <div className="ui-panel-info__track">
+                  <div
+                    className="ui-panel-info__track-fill"
+                    style={{ width: `${(currentPanel / TOTAL_PANELS) * 100}%` }}
+                  />
+                </div>
+                <button className="ui-panel-info__nav-btn" onClick={() => stepPanel(1)}>
+                  NEXT <span aria-hidden>→</span>
+                </button>
+              </nav>
+
+              <p className="ui-panel-info__hint">
+                <kbd>ESC</kbd> close <span>·</span> <kbd>←</kbd><kbd>→</kbd> browse
+              </p>
             </div>
           </aside>
         </div>

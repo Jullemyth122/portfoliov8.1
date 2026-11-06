@@ -58,7 +58,26 @@ const PROJECTS_LIST: Omit<PanelData, "id" | "tag">[] = [
     body: "A curved 3D interactive audio visualizer pairing cozy lo-fi room atmosphere with real-time sound frequency waveforms.",
     category: "AUDIO VISUALS",
   },
+  {
+    title: "3D Spatial Cinema",
+    body: "A 3D Galaxy with Black Hole Design for Cinematic in Three.js.",
+    category: "3D CINEMA",
+  },
+  {
+    title: "AI-Jarvis Lawfirm",
+    body: "A Speaking 3D AI Lawfirm Assistant for Legal Consultation in Three.js.",
+    category: "3D AI ASSISTANT",
+  },
+  {
+    title: "Automation Portfolio",
+    body: "A Isometric SVG Portfolio with showcasing skills in AI and Automation Engineering in Workflow Planning and Task Management.",
+    category: "SYSTEMS UI",
+  },
 ];
+
+// Number of unique projects. Card N shows image /assets/p{(N - 1) % PROJECT_COUNT + 1}.png,
+// so add a project here together with its matching pN.png image.
+export const PROJECT_COUNT = PROJECTS_LIST.length;
 
 /**
  * Retrieves panel metadata for any index (1 to 46).

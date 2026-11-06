@@ -147,9 +147,8 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px 18px;
-  background: rgba(5, 8, 10, 0.303);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(7.5px);
+  background: linear-gradient(135deg, rgba(5, 8, 12, 0.72), rgba(5, 8, 12, 0.45));
+  border: 1px solid rgba(255, 255, 255, 0.06);
   // border: 1px solid rgba(255, 255, 255, 0.08);
   // border-radius: 6px;
   // box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
@@ -196,9 +195,8 @@
   align-items: flex-end;
   gap: 8px;
   padding: 12px 20px;
-  background: rgba(5, 8, 10, 0.303);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(7.5px);
+  background: linear-gradient(135deg, rgba(5, 8, 12, 0.72), rgba(5, 8, 12, 0.45));
+  border: 1px solid rgba(255, 255, 255, 0.06);
 
   &__display {
     font-family: var(--font-display);
@@ -257,9 +255,8 @@
   align-items: center;
   gap: 16px;
   padding: 10px 16px;
-  background: rgba(5, 8, 10, 0.303);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(7.5px);
+  background: linear-gradient(135deg, rgba(5, 8, 12, 0.72), rgba(5, 8, 12, 0.45));
+  border: 1px solid rgba(255, 255, 255, 0.06);
 
   &__line {
     width: 24px;
@@ -294,9 +291,8 @@
   display: flex;
   gap: 24px;
   padding: 10px 18px;
-  background: rgba(5, 8, 10, 0.303);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(7.5px);
+  background: linear-gradient(135deg, rgba(5, 8, 12, 0.72), rgba(5, 8, 12, 0.45));
+  border: 1px solid rgba(255, 255, 255, 0.06);
 
   &__item {
     display: flex;
@@ -323,40 +319,100 @@
   }
 }
 
-//  Zoomed Panel Info (Modern Editorial Right-Drawer) ─────────────
+//  Zoomed Panel Info (Editorial Right-Drawer) ───────────────────
+// No backdrop-filter: the frosted blur behind the drawer is rendered by the
+// WebGPU post-processing pass (usePostProcessing → drawer mask), so the
+// browser never has to re-blur the canvas every frame.
+// Width must stay in sync with getDrawerWidth() in src/utils/layout.ts.
 .ui-panel-info {
   position: absolute;
   top: 0;
   right: 0;
-  width: clamp(340px, 35vw, 520px);
+  width: clamp(360px, 34vw, 520px);
   height: 100vh;
-  padding: calc(var(--margin-edge) + 36px) calc(var(--margin-edge) + 36px);
+  padding: calc(var(--margin-edge) + 36px) calc(var(--margin-edge) + 28px);
 
-  background-color: rgba(5, 8, 10, 0.35);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background:
+    linear-gradient(
+      to right,
+      rgba(4, 7, 11, 0.35),
+      rgba(4, 7, 11, 0.6) 40%,
+      rgba(4, 7, 11, 0.72)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 39px,
+      rgba(255, 255, 255, 0.03) 39px,
+      rgba(255, 255, 255, 0.03) 40px
+    );
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
 
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent,
-    transparent 39px,
-    rgba(255, 255, 255, 0.04) 39px,
-    rgba(255, 255, 255, 0.04) 40px
-  );
-
-  border-left: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: -20px 0 50px rgba(0, 0, 0, 0.7);
+  // Thin accent light running down the drawer edge
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    width: 1px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--c-accent) 35%,
+      var(--c-accent) 65%,
+      transparent
+    );
+    opacity: 0.55;
+    transform: scaleY(0);
+    transition: transform 1s var(--ease-editorial);
+  }
 
   display: flex;
   flex-direction: column;
   justify-content: center;
 
+  // Paper fold: the drawer is hinged on its right edge. Closed, it is folded
+  // away from the viewer; it unfolds flat on open and folds back on close.
   opacity: 0;
-  transform: translateX(40px);
+  transform-origin: 100% 50%;
+  transform: perspective(1600px) rotateY(-82deg);
   pointer-events: none;
+  // Closing: fold away (ease-in so it accelerates like paper falling shut),
+  // fading only at the very end
   transition:
-    opacity 0.6s var(--ease-editorial),
-    transform 0.6s var(--ease-editorial);
+    transform 0.6s cubic-bezier(0.55, 0, 0.85, 0.35),
+    opacity 0.25s ease-in 0.35s;
+
+  // Fold shadow: darkens the sheet as it turns away from the light
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to left,
+      rgba(0, 0, 0, 0.1),
+      rgba(0, 0, 0, 0.75)
+    );
+    opacity: 1;
+    pointer-events: none;
+    transition: opacity 0.6s ease-in;
+  }
+
+  &__inner {
+    display: flex;
+    flex-direction: column;
+
+    // Content cascades in on open and on every prev/next change
+    > * {
+      animation: panel-in 0.8s var(--ease-editorial) both;
+    }
+    @for $i from 1 through 6 {
+      > :nth-child(#{$i}) {
+        animation-delay: #{0.3 + $i * 0.06}s;
+      }
+    }
+  }
 
   &__header {
     display: flex;
@@ -364,15 +420,27 @@
     align-items: center;
     padding-bottom: 20px;
     border-bottom: 1px solid var(--c-line-subtle);
-    margin-bottom: 32px;
+    margin-bottom: 36px;
   }
 
   &__tag {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     font-family: var(--font-display);
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.25em;
     color: var(--c-accent);
+  }
+
+  &__category {
+    padding: 4px 8px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 2px;
+    font-size: 0.55rem;
+    letter-spacing: 0.2em;
+    color: var(--c-text-muted);
   }
 
   &__close {
@@ -383,7 +451,7 @@
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.2em;
-    cursor: pointer;
+    cursor: none;
     pointer-events: auto;
     display: flex;
     align-items: center;
@@ -408,41 +476,45 @@
 
   &__title {
     font-family: var(--font-display);
-    font-size: clamp(2rem, 4vw, 3.25rem);
+    font-size: clamp(2rem, 3.6vw, 3.25rem);
     font-weight: 700;
-    line-height: 1.05;
+    line-height: 1.02;
     letter-spacing: -0.02em;
-    margin: 0 0 20px 0;
+    margin: 0 0 22px 0;
     color: var(--c-text-main);
-    @include heavy-text-shadow;
   }
 
   &__body {
-    font-size: 0.9rem;
-    line-height: 1.7;
+    font-size: 0.92rem;
+    line-height: 1.75;
     color: var(--c-text-muted);
-    margin: 0 0 40px 0;
+    margin: 0 0 36px 0;
     max-width: 400px;
-    @include heavy-text-shadow;
   }
 
   &__grid {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     border-top: 1px solid var(--c-line-subtle);
+    margin-bottom: 36px;
   }
 
   &__stat {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    gap: 8px;
     padding: 16px 0;
     border-bottom: 1px solid var(--c-line-subtle);
 
+    & + & {
+      padding-left: 20px;
+      border-left: 1px solid var(--c-line-subtle);
+    }
+
     &-label {
       font-family: var(--font-display);
-      font-size: 0.65rem;
-      letter-spacing: 0.2em;
+      font-size: 0.6rem;
+      letter-spacing: 0.22em;
       color: var(--c-text-dim);
     }
 
@@ -450,10 +522,92 @@
       font-family: var(--font-display);
       font-size: 0.85rem;
       font-weight: 600;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       color: var(--c-text-main);
-      @include heavy-text-shadow;
     }
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  &__nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--c-line-subtle);
+    color: var(--c-text-main);
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    cursor: none;
+    pointer-events: auto;
+    transition:
+      border-color 0.3s,
+      color 0.3s,
+      background-color 0.3s;
+
+    &:hover {
+      border-color: var(--c-accent);
+      color: var(--c-accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+  }
+
+  &__track {
+    flex: 1;
+    height: 1px;
+    background: var(--c-line-subtle);
+    position: relative;
+
+    &-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: var(--c-accent);
+      box-shadow: 0 0 8px var(--c-accent);
+      transition: width 0.6s var(--ease-editorial);
+    }
+  }
+
+  &__hint {
+    margin: 22px 0 0;
+    font-family: var(--font-display);
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    color: var(--c-text-dim);
+
+    kbd {
+      display: inline-block;
+      min-width: 22px;
+      padding: 2px 6px;
+      margin-right: 4px;
+      border: 1px solid var(--c-line-subtle);
+      border-radius: 2px;
+      font-family: inherit;
+      font-size: 0.55rem;
+      text-align: center;
+      color: var(--c-text-muted);
+    }
+
+    span {
+      margin: 0 8px;
+    }
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -461,8 +615,23 @@
 .showcase-ui.is-zoomed {
   .ui-panel-info {
     opacity: 1;
-    transform: translateX(0);
+    transform: perspective(1600px) rotateY(0deg);
     pointer-events: auto;
+    // Opening unfolds once the camera is underway; must match
+    // DRAWER_OPEN_DELAY / DRAWER_OPEN_DURATION in ShowcaseGrid.tsx
+    transition:
+      transform 0.9s var(--ease-editorial) 0.45s,
+      opacity 0.3s ease-out 0.45s;
+
+    &::after {
+      opacity: 0;
+      transition: opacity 0.8s var(--ease-editorial) 0.5s;
+    }
+
+    &::before {
+      transform: scaleY(1);
+      transition-delay: 0.6s;
+    }
   }
 
   .ui-scroll-hint,
@@ -486,8 +655,6 @@
   .ui-panel-info {
     width: 100vw;
     border-left: none;
-    background: rgba(5, 8, 10, 0.92);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(4, 7, 11, 0.9);
   }
 }
